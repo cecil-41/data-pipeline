@@ -1,0 +1,90 @@
+# Local development stack — Splunk + Spark (no Kafka)
+# Run: docker-compose up -d
+
+services:
+
+  # ============================================
+  # SPLUNK (Free tier - 500MB/day)
+  # ============================================
+  splunk:
+    image: splunk/splunk:latest
+    container_name: splunk
+    environment:
+      - SPLUNK_START_ARGS=--accept-license
+      - SPLUNK_GENERAL_TERMS=--accept-sgt-current-at-splunk-com
+      - SPLUNK_PASSWORD=Chang3m3!
+      - SPLUNK_HEC_TOKEN=my-local-hec-token
+    ports:
+      - "8000:8000"    # Splunk Web UI
+      - "8088:8088"    # HEC endpoint
+      - "8089:8089"    # Splunk REST API
+    volumes:
+      - splunk-data:/opt/splunk/var
+      - splunk-etc:/opt/splunk/etc
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8000"]
+      interval: 30s
+      timeout: 10s
+      retries: 10
+      start_period: 120s
+
+  # ============================================
+  # SPARK (Standalone for local development)
+  # ============================================
+  spark-master:
+    image: bitnami/spark:3.5
+    container_name: spark-master
+    environment:
+      - SPARK_MODE=master
+      - SPARK_MASTER_HOST=spark-master
+    ports:
+      - "7077:7077"    # Spark master port
+      - "8081:8080"    # Spark Web UI
+    volumes:
+      - ./notebooks:/opt/spark/work/notebooks
+      - spark-data:/opt/spark/work/data
+
+  spark-worker:
+    image: bitnami/spark:3.5
+    container_name: spark-worker
+    depends_on:
+      - spark-master
+    environment:
+      - SPARK_MODE=worker
+      - SPARK_MASTER_URL=spark://spark-master:7077
+      - SPARK_WORKER_MEMORY=2G
+      - SPARK_WORKER_CORES=2
+    volumes:
+      - ./notebooks:/opt/spark/work/notebooks
+      - spark-data:/opt/spark/work/data
+
+volumes:
+  splunk-data:
+  splunk-etc:
+  spark-data:
+
+# ============================================
+# USAGE:
+# ============================================
+# Start everything:
+#   docker-compose up -d
+#
+# Splunk only (most common for dev):
+#   docker-compose up -d splunk
+#
+# Check status:
+#   docker-compose ps
+#
+# View Splunk logs:
+#   docker-compose logs -f splunk
+#
+# Access services:
+#   - Splunk Web:  http://localhost:8000 (admin / Chang3m3!)
+#   - Splunk HEC:  http://localhost:8088/services/collector/event
+#   - Spark UI:    http://localhost:8081
+#
+# Stop all:
+#   docker-compose down
+#
+# Stop and wipe volumes:
+#   docker-compose down -v
